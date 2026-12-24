@@ -16,7 +16,7 @@
 - Commit messages MUST describe only the *what* and *why* of the change.
 - Do NOT include tooling metadata, trailers, attribution, or co-author lines (e.g. `Co-Authored-By`, `Signed-off-by`, `Generated-by`, `Made-with`, or any IDE/editor/assistant reference).
 - Keep messages tool-agnostic: nothing about the environment used to author the code belongs in the history.
-- One commit per logical change (ideally one file/concern at a time).
+- One commit per logical change; code and its tests belong together.
 - Follow Conventional Commits v1.0.0: https://www.conventionalcommits.org/en/v1.0.0/
 - Subject line: imperative mood, 50 chars max, no trailing period.
 - Body (when needed): wrap at 72 chars, separated from subject by a blank line.
@@ -32,16 +32,14 @@
 - Do not re-read files you have already read unless the file may have changed or was only partially read.
 - Verify before declaring done (see Verification).
 - No sycophantic openers or closing fluff.
-- Keep solutions simple and direct.
 - Do not create more than a few new files without confirming scope first.
 
 ## Think Before Coding
 **Don't assume. Don't hide confusion. Surface tradeoffs.**
 Before implementing:
-- State your assumptions explicitly. If uncertain, ask.
-- If multiple interpretations exist, present them; don't pick silently.
+- State your assumptions explicitly.
+- Ask when the answer would change the result and the code cannot settle it. Otherwise pick the sensible default and say so.
 - If a simpler approach exists, say so. Push back when warranted.
-- If something is unclear, stop. Name what's confusing. Ask.
 
 ## Simplicity First
 **Minimum code that solves the problem. Nothing speculative.**
@@ -107,7 +105,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - V: `v fmt -verify . && v vet . && v test .`
 
 ## Done Report
-- End with: what changed, how it was verified (commands), what was not verified, known risks.
+- After changing files, end with: what changed, how it was verified (commands), what was not verified, known risks.
 
 ## Shell / Scripts
 - zsh is the interactive shell; validate interactive customizations in `~/.zshrc`.
@@ -121,8 +119,3 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Comments
 - Comment the why, not the what. No redundant or narrating comments.
-
-## Imports
-<!-- Document below what each imported file covers. -->
-
-@RTK.md
