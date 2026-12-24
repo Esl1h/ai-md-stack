@@ -112,8 +112,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - After changing files, end with: what changed, how it was verified (commands), what was not verified, known risks.
 
 ## Shell / Scripts
-- zsh is the interactive shell; validate interactive customizations in `~/.zshrc`.
-- For scripts, target POSIX sh unless zsh/bash features are required; always state the shebang used.
+- bash is the interactive shell; validate interactive customizations in `~/.bashrc`.
+- For scripts, target POSIX sh unless bash features are required; always state the shebang used.
 - Quote variable expansions; prefer `set -euo pipefail` in bash scripts.
 
 ## Secrets
