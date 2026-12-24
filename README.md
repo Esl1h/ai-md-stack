@@ -17,19 +17,23 @@ ai-md-stack/
 ├── AGENTS.md                        canonical instruction file
 ├── CLAUDE.md -> AGENTS.md           symlink, same content
 ├── settings.example.json            hook registration for Claude Code
+├── .github/workflows/hooks.yml      lints and tests the hooks
 └── hooks/                           Claude Code enforcement layer
     ├── _common.sh
     ├── mutation-guard.sh
     ├── commit-guard.sh
     ├── session-context.sh
-    └── redact-secrets.sh
+    ├── redact-secrets.sh
+    └── test.sh
 ```
 
 ## AGENTS.md / CLAUDE.md
 
-OpenCode and AbacusAI CLI read `AGENTS.md` directly. Claude Code reads a project `AGENTS.md` natively since v2.1.277, when the project has no `CLAUDE.md`, but has no user-level equivalent: as a global file, `~/.claude/AGENTS.md` needs a `~/.claude/CLAUDE.md` symlink (`ln -s AGENTS.md CLAUDE.md`). The `CLAUDE.md` symlink in this repository is no longer required at project scope, and it's harmless: Claude Code reads the content once.
+OpenCode and AbacusAI CLI read `AGENTS.md` directly. Claude Code reads a project `AGENTS.md` natively since v2.1.277, when the project has no `CLAUDE.md`, but has no user-level equivalent: globally, `~/.claude/CLAUDE.md` has to import it (see [Usage](#usage)). The `CLAUDE.md` symlink in this repository is no longer required at project scope, and it's harmless: Claude Code reads the content once.
 
 This part is shared: AbacusAI CLI only loads `AGENTS.md` from the project workspace, not from a user-level global path, so its copy has to live in each project root rather than symlinked from a single global location.
+
+In a project that needs its own `AGENTS.md` only for AbacusAI CLI, symlink it to the global file and keep the link out of version control. A copy drifts, and can put the same rules in Claude Code's context twice. The global file is itself a symlink to this repository, so here the rules load once.
 
 The file itself is based on the structure from [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills/tree/main), evolved further through running Claude Code across several different environments.
 
@@ -41,16 +45,18 @@ OpenCode loads the global `~/.config/opencode/AGENTS.md` together with the proje
 
 Claude Code only. Doesn't port to OpenCode's plugin system (`tool.execute.before`/`after`) or to AbacusAI CLI, which has no documented hook mechanism.
 
-- `_common.sh`: the shared `invocation()` helper. It matches a command only in command position and blanks quoted strings, so a guard fires on `terraform plan` but not on `jq --arg c 'terraform plan'`, and a flag check stays inside its own command: `git commit ... && git log -n 1` is not read as `commit -n`.
-- `mutation-guard.sh` (`PreToolUse`): blocks write verbs on `aws`/`gh`/`kubectl`/`terraform` and `git push` force variants. `kubectl --dry-run` passes. Escape hatch: prefix the command with `ALLOW_MUTATION=1`.
-- `commit-guard.sh` (`PreToolUse`): validates `git commit` subjects against the Conventional Commits rules already documented in `AGENTS.md`, rejects attribution trailers, and blocks `--no-verify` (same `ALLOW_MUTATION=1` prefix).
-- `test.sh`: runs synthetic `PreToolUse` payloads through the two guards. `hooks/test.sh ~/.claude/hooks` tests the installed copies.
+- `_common.sh`: the shared `invocation()` helper. It matches a command only in command position and blanks quoted strings, so a guard fires on `terraform plan` but not on `jq --arg c 'terraform plan'`, and a flag check stays inside its own command: `git commit ... && git log -n 1` is not read as `commit -n`. Prefixes such as `sudo`, `rtk` and `VAR=value`, and global flags such as `kubectl -n prod`, do not hide a command.
+- `mutation-guard.sh` (`PreToolUse`): asks you to confirm write verbs on `aws`/`gh`/`kubectl`/`helm`/`terraform` and `git push` force variants. `--dry-run` passes for `kubectl` and `helm`. The agent cannot approve its own command. To turn the guard off for a whole session, start it with `ALLOW_MUTATION=1 claude`.
+- `commit-guard.sh` (`PreToolUse`): denies `git commit` when the subject breaks the Conventional Commits rules in `AGENTS.md` or the message has attribution trailers, and asks before `--no-verify`.
+- `test.sh`: runs synthetic payloads through every hook. `hooks/test.sh ~/.claude/hooks` tests the installed copies.
 - `session-context.sh` (`SessionStart`): injects current branch, dirty file count, and last commit into context.
-- `redact-secrets.sh` (`PostToolUse`): redacts leaked secrets (GitHub/OpenAI/Anthropic tokens, AWS access keys, PEM blocks) from command output, strips known noise, and truncates large output, via `updatedToolOutput`.
+- `redact-secrets.sh` (`PostToolUse`): redacts leaked secrets (GitHub/GitLab/Slack/OpenAI/Anthropic tokens, AWS access keys, PEM blocks) from command output, strips known noise, and truncates large output, via `updatedToolOutput`.
 
-The guards read the command text and a guard only matches a command in command position, which is why the prefix works. They catch the common slips, not a determined bypass: `git -C dir push -f`, combined short flags (`-nm`) and `git commit -s` are not seen.
+The guards ask instead of denying, so a `claude -p` run, where nobody can answer, has these commands denied.
 
-All shellcheck-clean and `bash -n` validated.
+They read the command text and catch the common slips, not a determined bypass: `bash -c "..."`, `$(...)` inside double quotes, aliases, scripts and tools not listed above are not seen.
+
+CI runs shellcheck, `bash -n` and `hooks/test.sh` on every pull request.
 
 ## RTK
 
@@ -61,7 +67,7 @@ curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/master/install.sh | sh
 rtk init -g --opencode
 ```
 
-`rtk init -g` registers the hook and writes `~/.claude/RTK.md`, plus the `@RTK.md` import that ends `AGENTS.md`. `--opencode` also installs the OpenCode plugin (`~/.config/opencode/plugins/rtk.ts`). Those files are generated, so they are not versioned here.
+`rtk init -g` registers the hook and writes `~/.claude/RTK.md`. The `@RTK.md` import lives in `~/.claude/CLAUDE.md`, not in `AGENTS.md`, because the file only exists there. `--opencode` also installs the OpenCode plugin (`~/.config/opencode/plugins/rtk.ts`). Those files are generated, so they are not versioned here.
 
 ## ai-memory
 
@@ -79,17 +85,20 @@ Both installers pipe a remote script to `sh`: read the script before running it.
 
 ## Usage
 
-```bash
-mkdir -p ~/.claude ~/.config/opencode
-cp AGENTS.md ~/.claude/AGENTS.md
-ln -s AGENTS.md ~/.claude/CLAUDE.md
-ln -s ~/.claude/AGENTS.md ~/.config/opencode/AGENTS.md
+From the root of this repository, on a machine without these files (move existing ones away first):
 
-cp hooks/*.sh ~/.claude/hooks/
-chmod +x ~/.claude/hooks/*.sh
+```bash
+mkdir -p ~/.agents ~/.claude ~/.config/opencode
+ln -s "$PWD/AGENTS.md" ~/.agents/AGENTS.md
+ln -s ~/.agents/AGENTS.md ~/.config/opencode/AGENTS.md
+printf '@~/.agents/AGENTS.md\n@RTK.md\n' > ~/.claude/CLAUDE.md
+
+ln -s "$PWD/hooks" ~/.claude/hooks
 ```
 
-Then merge the `hooks` block from `settings.example.json` into `~/.claude/settings.json`.
+Drop the `@RTK.md` line if you don't use RTK. Then merge the `hooks` block from `settings.example.json` into `~/.claude/settings.json`, and check with `~/.claude/hooks/test.sh`.
+
+Everything is linked, so an edit or a branch switch in this repository changes the live rules and hooks at once.
 
 ## Skills
 

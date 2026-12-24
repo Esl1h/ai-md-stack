@@ -7,7 +7,8 @@ set -euo pipefail
 
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || exit 0
 
-branch="$(git branch --show-current 2>/dev/null || echo 'detached HEAD')"
+branch="$(git branch --show-current)"
+branch="${branch:-detached HEAD}"
 dirty="$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
 last_commit="$(git log -1 --format='%h %s' 2>/dev/null || echo 'no commits yet')"
 
