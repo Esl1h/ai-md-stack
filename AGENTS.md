@@ -30,6 +30,7 @@
 - Be concise in output but thorough in reasoning.
 - Prefer editing over rewriting whole files.
 - Do not re-read files you have already read unless the file may have changed or was only partially read.
+- Use LSP for definitions, references and diagnostics when available; otherwise search with `rg`. Read only the ranges you need from large files.
 - Verify before declaring done (see Verification).
 - No sycophantic openers or closing fluff.
 - Do not create more than a few new files without confirming scope first.
@@ -78,6 +79,8 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 
 ## Verification
 - Find the project's check commands in CI workflows, Makefile/justfile, package.json, Cargo.toml. Run what CI runs.
+- Check in order of cost: format and lint the changed files, then type-check, then the related tests. Run the full suite once, before declaring done.
+- If a required checker is missing, say so and name the install command. Do not skip it silently or replace it with a weaker check.
 - Never claim "tests pass" or "works" without running them in this session; quote the command and result.
 - If something cannot be run here, say so explicitly; do not imply it was verified.
 - Behavior changes: exercise the real entry point (CLI call, HTTP request, UI), not only unit tests.
@@ -103,6 +106,7 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 - Python: `ruff check && ruff format --check && pytest`
 - Rust: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`
 - V: `v fmt -verify . && v vet . && v test .`
+- Shell: `shellcheck -x` and `bash -n` (or `sh -n`); GitHub Actions: `actionlint`
 
 ## Done Report
 - After changing files, end with: what changed, how it was verified (commands), what was not verified, known risks.
@@ -110,7 +114,6 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ## Shell / Scripts
 - zsh is the interactive shell; validate interactive customizations in `~/.zshrc`.
 - For scripts, target POSIX sh unless zsh/bash features are required; always state the shebang used.
-- Run shellcheck on shell scripts before declaring done.
 - Quote variable expansions; prefer `set -euo pipefail` in bash scripts.
 
 ## Secrets
