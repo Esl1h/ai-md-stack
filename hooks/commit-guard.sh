@@ -10,48 +10,51 @@ hook_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$hook_dir/_common.sh"
 
 payload="$(cat)"
-line="$(printf '%s' "$payload" | jq -r '.tool_input.command // empty')"
+line="$(jq -r '.tool_input.command // empty' <<<"$payload")"
 [ -z "$line" ] && exit 0
 
-commit="$(invocation "$line" git | grep -E 'git[[:space:]]+commit\b' || true)" # no match: not a commit
+commit="$(invocation "$line" git | grep -E "git${opts}[[:space:]]+commit([[:space:]]|\$)" || true)" # no match: not a commit
 [ -z "$commit" ] && exit 0
 
-if printf '%s' "$commit" | grep -qE '[[:space:]](--no-verify|-n)([[:space:]]|$)'; then
-  deny "git commit --no-verify blocked (AGENTS.md: no bypassing checks without justification). If justified, re-run with ALLOW_MUTATION=1 <command>."
+if grep -qiE '(Co-Authored-By|Signed-off-by|Generated-by|Made-with):' <<<"$line" \
+  || grep -qE '[[:space:]](--signoff|-[aeiopqvzn]*s[a-zA-Z]*)([[:space:]]|$)' <<<"$commit"; then
+  decide deny "Commit message includes a forbidden trailer (AGENTS.md: no tooling attribution)."
 fi
 
 subject=""
-if printf '%s' "$line" | grep -qE "git[[:space:]]+commit\b.*<<-?[[:space:]]*['\"]?EOF"; then
-  subject="$(printf '%s\n' "$line" | sed -n "/git[[:space:]]\{1,\}commit.*<<-\{0,1\}[[:space:]]*['\"]\{0,1\}EOF/{n;p;q}")"
-elif [[ "$line" =~ -m[[:space:]]+\"([^\"]*)\" ]]; then
-  subject="${BASH_REMATCH[1]}"
-elif [[ "$line" =~ -m[[:space:]]+\'([^\']*)\' ]]; then
-  subject="${BASH_REMATCH[1]}"
+message_re="[[:space:]](-[a-zA-Z]*m|--message)[=[:space:]]*(\"([^\"]*)\"|'([^']*)')"
+heredoc_re="git[[:space:]].*commit[^;&|]*<<-?[[:space:]]*['\"]?[A-Za-z_]+"
+if grep -qE "$heredoc_re" <<<"$line"; then
+  subject="$(sed -nE "/$heredoc_re/{n;p;q}" <<<"$line")"
+elif [[ "${line#*commit}" =~ $message_re ]]; then
+  subject="${BASH_REMATCH[3]}${BASH_REMATCH[4]}"
+  subject="${subject%%$'\n'*}"
 fi
 
-# Can't see a subject (editor-based commit, unusual quoting): nothing to validate.
-[ -z "$subject" ] && exit 0
+# No visible subject (editor-based commit, unusual quoting): nothing to validate.
+if [ -n "$subject" ]; then
+  type_re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9_.-]+\))?!?: .+'
 
-type_re='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9_.-]+\))?!?: .+'
-
-if ! printf '%s' "$subject" | grep -qE "$type_re"; then
-  deny "Commit subject does not follow Conventional Commits (required by AGENTS.md).
+  if ! grep -qE "$type_re" <<<"$subject"; then
+    decide deny "Commit subject does not follow Conventional Commits (required by AGENTS.md).
 Expected: type(scope): imperative description
 Got: $subject"
-fi
+  fi
 
-if [ "${#subject}" -gt 50 ]; then
-  deny "Commit subject exceeds 50 characters (AGENTS.md limit): ${#subject} chars.
+  if [ "${#subject}" -gt 50 ]; then
+    decide deny "Commit subject exceeds 50 characters (AGENTS.md limit): ${#subject} chars.
 Got: $subject"
-fi
+  fi
 
-if printf '%s' "$subject" | grep -qE '\.[[:space:]]*$'; then
-  deny "Commit subject ends with a period (AGENTS.md forbids trailing period).
+  if grep -qE '\.[[:space:]]*$' <<<"$subject"; then
+    decide deny "Commit subject ends with a period (AGENTS.md forbids trailing period).
 Got: $subject"
+  fi
 fi
 
-if printf '%s' "$line" | grep -qiE '(Co-Authored-By|Signed-off-by|Generated-by|Made-with):'; then
-  deny "Commit message includes a forbidden trailer (AGENTS.md: no tooling attribution)."
+# Last, so that asking never hides a rule violation above.
+if grep -qE '[[:space:]](--no-verify|-[aeiopqsvz]*n[a-zA-Z]*)([[:space:]]|$)' <<<"$commit"; then
+  decide ask "git commit --no-verify skips the checks (AGENTS.md: needs justification)."
 fi
 
 exit 0

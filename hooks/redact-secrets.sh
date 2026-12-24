@@ -19,8 +19,10 @@ redact() {
     -e 's/gh[pousr]_[A-Za-z0-9]{20,}/[redacted-github-token]/g' \
     -e 's/github_pat_[A-Za-z0-9_]{20,}/[redacted-github-token]/g' \
     -e 's/sk-ant-[A-Za-z0-9_-]{20,}/[redacted-anthropic-key]/g' \
-    -e 's/sk-[A-Za-z0-9]{20,}/[redacted-openai-key]/g' \
-    -e 's/AKIA[0-9A-Z]{16}/[redacted-aws-access-key]/g' \
+    -e 's/sk-((proj|svcacct|admin)-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{20,})/[redacted-openai-key]/g' \
+    -e 's/glpat-[A-Za-z0-9_.-]{20,}/[redacted-gitlab-token]/g' \
+    -e 's/xox[abeoprs]-[A-Za-z0-9-]{10,}/[redacted-slack-token]/g' \
+    -e 's/(AKIA|ASIA)[0-9A-Z]{16}/[redacted-aws-access-key]/g' \
     -e 's/(aws_secret_access_key|secret_access_key)([[:space:]]*[:=][[:space:]]*)[A-Za-z0-9/+=]{20,}/\1\2[redacted-aws-secret]/gI' \
   | sed -E '/-----BEGIN [A-Z ]*PRIVATE KEY-----/,/-----END [A-Z ]*PRIVATE KEY-----/c\
 [redacted-private-key]'
